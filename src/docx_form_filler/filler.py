@@ -155,10 +155,11 @@ def _fill_paragraph_placeholders(
             if decision is None:
                 continue
             value, used_keys = decision
+            if not _fill_placeholder(paragraph, field, value):
+                continue
             if field.is_checkbox:
-                _fill_checkbox(paragraph, field, value)
                 checkbox_count += 1
-            elif _fill_text_blank(paragraph, field, value):
+            else:
                 text_count += 1
             result.log.append(
                 {
@@ -197,11 +198,7 @@ def _fill_table_placeholders(
         if decision is None or paragraph is None:
             continue
         value, used_keys = decision
-        if field.is_checkbox:
-            if value not in {"CHECKED", "UNCHECKED"}:
-                continue
-            _fill_checkbox(paragraph, field, value)
-        elif not _fill_text_blank(paragraph, field, value):
+        if not _fill_placeholder(paragraph, field, value):
             continue
         filled += 1
         result.log.append(
@@ -324,9 +321,21 @@ def _insert_row(table: Table, template: _Element, index: int) -> None:
     table.rows[index - 1]._tr.addnext(deepcopy(template))
 
 
-def _fill_checkbox(paragraph: Paragraph, field: PlaceholderInfo, value: str) -> None:
-    if value.strip().upper() == "CHECKED":
-        _replace_across_runs(paragraph, CHECKBOX, CHECKED_BOX, field.char_offset if field.char_offset >= 0 else None)
+def _fill_placeholder(paragraph: Paragraph, field: PlaceholderInfo, value: str) -> bool:
+    """Apply one decision; returns whether the paragraph now reflects it."""
+    if field.is_checkbox:
+        return _fill_checkbox(paragraph, field, value)
+    return _fill_text_blank(paragraph, field, value)
+
+
+def _fill_checkbox(paragraph: Paragraph, field: PlaceholderInfo, value: str) -> bool:
+    """Tick the box for ``CHECKED``; ``UNCHECKED`` leaves it as is. Any other value is rejected."""
+    choice = value.strip().upper()
+    if choice == "UNCHECKED":
+        return True
+    if choice != "CHECKED":
+        return False
+    return _replace_across_runs(paragraph, CHECKBOX, CHECKED_BOX, field.char_offset if field.char_offset >= 0 else None)
 
 
 def _fill_text_blank(paragraph: Paragraph, field: PlaceholderInfo, value: str) -> bool:

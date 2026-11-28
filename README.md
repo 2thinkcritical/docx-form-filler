@@ -75,9 +75,7 @@ The filled copy is written beside the template unless `--output` is given. The r
 | `.cache/mapping.json` | Field decisions and an input hash |
 | `.cache/table_mapping.json` | Table and column decisions with cache keys |
 
-Use `--output path/to/result.docx` to choose the destination. The CLI checks file identity, including hard links and case aliases, to protect the source template, and saves through an atomic replacement so a failed write leaves an existing result intact. JSON null/missing table values stay empty; numeric zero is preserved. Table expansion inserts new rows before existing totals and notes.
-
-The default output filename depends on the template stem. Repeating a run with that stem overwrites the existing generated file. The log is replaced on each run, and the cache stores the latest field/table decisions rather than a historical audit trail.
+The CLI refuses to overwrite the template (including through hard links and case aliases) and saves atomically, so a failed write never leaves a partial file. Re-running overwrites the previous output and log. Missing table values stay empty, numeric zero is kept, and extra rows are inserted before existing totals and notes.
 
 ## How it works
 
@@ -124,21 +122,22 @@ uv run ruff format --check .
 uv run mypy
 ```
 
-CI runs these checks on Python 3.13; mypy runs in strict mode. `pre-commit install` runs Ruff on each commit. Passing offline tests verify the application logic against the test fixtures; they do not establish live-model accuracy or Word rendering fidelity for arbitrary forms.
+CI runs these checks on Python 3.13; mypy runs in strict mode. `pre-commit install` runs Ruff on each commit. The offline suite checks the application logic, not live-model accuracy.
 
 ## Data handling
 
-- The full source JSON and selected document context are sent to OpenAI through `langchain-openai`. Table requests also include table descriptions and source-column information. Use only documents and data you are authorized to send to that service.
-- Logs, filled documents, and caches can contain source values. Cache filenames containing hashes do **not** mean cached values are encrypted. Keep these artifacts local and manage their retention explicitly.
-- `.env`, caches, logs, generated documents, and Office lock files are excluded from Git. `.env.example` contains placeholders only.
-- Deleting `.cache/` removes saved mapping decisions. Generated DOCX documents and the report stay in place. A later run may incur new API requests.
+- The source JSON and selected document context are sent to OpenAI. Use only documents and data you are allowed to send there.
+- Logs, filled documents and caches contain source values in plain text; hashed cache filenames are not encryption. Keep them local. `.env`, caches, logs and generated files are git-ignored.
+- Deleting `.cache/` forgets saved decisions, so the next run calls the model again.
 
-## Design limits
+## Limitations
 
-The mapper proposes values; a human must review the generated document before it is signed, submitted, or relied upon. The tool does not certify procurement or legal correctness.
+- The mapper proposes values; review every generated document before you sign or submit it.
+- Blank detection is heuristic. Text checkboxes are supported; native Word form controls, text boxes and nested-table addressing are not.
+- Formatting is preserved where existing runs and cloned rows allow it; pagination of complex layouts may shift.
+- The cache makes unchanged inputs repeatable, but it does not notice model alias or prompt changes: clear it after editing prompts.
+- If a model request fails, no document is saved. Concurrent runs in one working directory are not supported, because the log and cache use fixed names.
 
-Detection is heuristic and may miss blanks or misclassify ordinary punctuation. Formatting is preserved where editing existing runs and cloning rows allows it; there is no guarantee of identical pagination or complex layout preservation. Text checkboxes are supported, not native Word form controls. Nested table addressing, text boxes, unusual fields, and repeated multi-line edits within one paragraph are not covered by the current regression suite.
+## License
 
-The cache improves repeatability for unchanged inputs but does not make new LLM calls deterministic. Model alias changes and prompt-code changes are not automatically detected by the cache; clear it after updating prompts or when re-evaluating decisions. API failures stop the run with a sanitized CLI error; corrupt DOCX files receive an actionable error. No completed document is saved when model mapping fails. Concurrent processes sharing the same working directory are not supported: logs and cache files use fixed names.
-
-The versioned evaluation corpus and measured fixture baseline are published in `evaluation/`. No live-model accuracy, production reliability claim, or repository-wide license is declared.
+[MIT](LICENSE)
