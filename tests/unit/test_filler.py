@@ -84,3 +84,28 @@ def test_fill_data_tables(tmp_path):
     assert doc.tables[0].cell(1, 1).text == "10"
     assert doc.tables[0].cell(2, 0).text == "Banana"
     assert doc.tables[0].cell(2, 1).text == "20"
+
+
+def test_paragraph_fields_that_cannot_be_applied_are_not_counted(sample_placeholders, sample_mapping):
+    doc = Document()
+    doc.add_paragraph("Name: (edited away)")
+    doc.add_paragraph("Check: (edited away)")
+
+    result = fill_document(doc, sample_placeholders, sample_mapping, {})
+
+    assert result.filled_count == 0
+    assert result.log == []
+
+
+@pytest.mark.parametrize(("value", "expected_text", "counted"), [("UNCHECKED", "|_|", 1), ("maybe", "|_|", 0)])
+def test_checkbox_values_other_than_checked(sample_placeholders, value, expected_text, counted):
+    doc = Document()
+    doc.add_paragraph("Name: ______")
+    doc.add_paragraph("Check: |_|")
+    mapping = {"body_para_1_run0_|_|": {"value": value, "used_keys": []}}
+
+    result = fill_document(doc, sample_placeholders[1:], mapping, {})
+
+    assert expected_text in doc.paragraphs[1].text
+    assert result.filled_count == counted
+    assert len(result.log) == counted
